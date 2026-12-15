@@ -109,8 +109,43 @@ class BrowserFetcher:
             res.error = f"{type(e).__name__}: {e}"[:200]
         return res
 
+    def get_many(self, urls: list[str], method: str = "HEAD", max_bytes: int = 0) -> list[FetchResult | None]:
+        """Concurrent requests from inside the open page (one `Promise.all` of `fetch()` calls), so they carry the
+        browser's own cookies and network fingerprint without being serialised by the sync API. With max_bytes > 0
+        the body text is returned too, cut to that many characters. Returns None for any URL the page could not
+        settle precisely (cross-origin/CSP refusal, or a redirect, whose status code `fetch()` hides): the caller
+        re-checks those one by one with `get()`."""
+        pages = [pg for pg in self._ctx.pages if not pg.is_closed()]
+        if not pages or not urls:
+            return [None] * len(urls)
+        try:
+            vals = pages[0].evaluate(_FETCH_MANY, {"urls": urls, "method": method, "ms": int(self.timeout * 1000), "cap": max_bytes})
+        except Exception:  # noqa: BLE001 - navigation/teardown races: let the caller fall back
+            return [None] * len(urls)
+        out: list[FetchResult | None] = []
+        for u, v in zip(urls, vals):
+            if not v or not v.get("status"):
+                out.append(None)
+                continue
+            body = (v.get("body") or "").encode("utf-8")
+            out.append(FetchResult(url=v.get("url") or u, status=int(v["status"]), headers=[(k, x) for k, x in v.get("headers", [])],
+                                   body=body, truncated=bool(v.get("cut"))))
+        return out
+
     def close(self) -> None:  # lifecycle is owned by Visit
         pass
+
+
+_FETCH_MANY = """async ({urls, method, ms, cap}) => Promise.all(urls.map(async (u) => {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(u, {method, redirect: 'manual', credentials: 'include', cache: 'no-store', signal: ctl.signal});
+    if (r.type === 'opaqueredirect' || r.status === 0) return null;
+    const out = {status: r.status, url: r.url, headers: Array.from(r.headers.entries()).slice(0, 40)};
+    if (cap > 0 && method !== 'HEAD') { const t = await r.text(); out.body = t.slice(0, cap); out.cut = t.length > cap }
+    return out;
+  } catch (e) { return null } finally { clearTimeout(t) }
+}))"""
 
 
 class Visit:
