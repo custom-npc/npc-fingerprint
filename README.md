@@ -1,394 +1,383 @@
 <h1 align="center">npc-fingerprint</h1>
-<p align="center"><b>One command for defensive web recon.</b><br>
-Fingerprinting · security posture · CVE matching with exploit data · JavaScript recon · read-only active checks · Nuclei suggestions<br>
-Live in your terminal. Free. No API keys. No root.</p>
+
+<p align="center"><b>One command for web reconnaissance: fingerprint the stack, match CVEs with exploit data, mine the site's own JavaScript, and get the next Nuclei command.</b><br>
+Runs in your terminal. Free. No API keys. No root.</p>
 
 <p align="center">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <img alt="api keys" src="https://img.shields.io/badge/API%20keys-none-brightgreen">
   <img alt="root" src="https://img.shields.io/badge/root-not%20needed-brightgreen">
-  <img alt="defensive" src="https://img.shields.io/badge/use-defensive%20only-orange">
 </p>
 
 ```bash
-npc-fingerprint -u https://example.com
+npc-fingerprint -u https://target.example
 ```
 
-While it runs you see what it is doing (a light animation, about 3% of one CPU core, drawn on stderr):
+npc-fingerprint is built for the first look at an in-scope web target during a bug bounty or penetration test. It answers, in one pass and with evidence for every claim:
 
-```
- npc-fingerprint ▸ https://shop.example.com/                              00:00
- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ✔ Load and render the page                HTTP 200 · 41 requests · browser
- ✔ TLS and HTTP protocol                   1.3 · h2 · Let's Encrypt R11
- ▲ Security headers                        2/6 present · CSP none
- ✔ Fingerprint technologies                9 technologies
- ✔ Favicon hashes                          no database match
- ✔ JavaScript bundles                      6 scripts · 2 banners
-<<<<<<< HEAD
- ▲ Mine JavaScript for endpoints, secrets  5 endpoints · 1 secret
- ⠸ Verify endpoints and declared schemas   0.0s
-=======
- ⠸ Mine JavaScript for endpoints, secrets  0.0s
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
- ○ Non-destructive active checks
- ○ Match CVEs and exploit data
- ○ Suggest Nuclei templates
- ○ Assemble the report
-<<<<<<< HEAD
- ▸ Checking discovered endpoints and declared schemas
-=======
- ▸ Mining first-party JavaScript for endpoints and secrets
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-```
+- **What is this built on?** Technologies and versions, from headers, cookies, scripts, the rendered DOM and JavaScript globals.
+- **Is any of it known-vulnerable?** CVEs for the detected versions, ranked by real-world exploitation (CISA KEV, Exploit-DB, EPSS), with fixed versions.
+- **What does the site's own code reveal?** Endpoints, API schemas, internal and staging hostnames, cloud-storage references, and exposed secrets (redacted).
+- **Which of those endpoints are real?** One read-only request each to see what is live, what needs authentication, and what is a stale reference.
+- **What should I run next?** Ready-to-paste Nuclei commands with the exact CVE template IDs and validated tags.
 
-Then a one-screen scan card, and a headed report below it:
+Everything it does is read-only. It never exploits, brute-forces, guesses paths, or tests credentials. See [What it will and will not do](#what-it-will-and-will-not-do).
 
-```
-<<<<<<< HEAD
-╭─ npc-fingerprint ▸ http://127.0.0.1:45913/ ────────────────── 0.9s · db seed ╮
-│ SURFACE TECH ● 4  HEADERS ✖ 0/6  CSP ✖ none  TLS ✖ none  CVE ✖ 6 1!          │
-=======
-╭─ npc-fingerprint ▸ http://127.0.0.1:60935/ ────────────────── 0.6s · db seed ╮
-│ SURFACE TECH ● 4  HEADERS ✖ 0/6  CSP ✖ none  TLS ✖ none  CVE ✖ 5 1!          │
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-│         SECRETS ✖ 1  ACTIVE ▲ 1 issue  JS ▲ 3 adv  EDGE ○ none               │
-│ NOTE ▲ seed fingerprints (29): run `npc-fingerprint db update`               │
-├──────────────────────────────────┬───────────────────────────────────────────┤
-│ STACK                       conf │ POSTURE                                   │
-│  Apache HTTP Ser… ██████████ 100 │ ○ HSTS         n/a: plain HTTP            │
-│  jQuery 1.12.4    ██████████ 100 │ ✖ CSP          absent: no XSS backstop    │
-│  PHP 7.4.3        ██████████ 100 │ ✖ X-Frame-Opt  framing allowed            │
-│  WordPress 6.4.2  ██████████ 100 │ ✖ X-Content-T  MIME sniffing allowed      │
-│                                  │ ✖ Referrer-Pol unset (browser default)    │
-│                                  │ ✖ Permissions  no feature restrictions    │
-├──────────────────────────────────┴───────────────────────────────────────────┤
-│ TLS    ✖ none: served over plain HTTP                                        │
-<<<<<<< HEAD
-│ CVE    ✖ 1 exploited · 1 likely · 6 total                                    │
-=======
-│ CVE    ✖ 1 exploited · 1 likely · 5 total                                    │
-│ RECON  ✖ 3 endpoints · 1 secrets (critical)                                  │
-│ ACTIVE ▲ Error page                                                          │
-│ JS     ▲ jquery-1.12.4.min.js 5.0 KB · jQuery 1.12.4 · 3 advisories (3 mediu…│
-│ HYG    ▲ 0 cookies · security.txt missing                                    │
-│ 3P     ▲ 1 third-party origin · 1 resource without SRI · declared only       │
-│ EDGE   ○ no CDN/WAF identified                                               │
-│ FAV    ○ mmh3 1799806383 · no database match                                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
- -v evidence trace · --json · --no-browser · --baseline FILE
-```
+---
 
-```
-╭─ npc-fingerprint ▸ http://127.0.0.1:60935/ ────────────────── 0.6s · db seed ╮
-│ SURFACE TECH ● 4  HEADERS ✖ 0/6  CSP ✖ none  TLS ✖ none  CVE ✖ 5 1!          │
-│         SECRETS ✖ 1  ACTIVE ▲ 1 issue  JS ▲ 3 adv  EDGE ○ none               │
-│ NOTE ▲ seed fingerprints (29): run `npc-fingerprint db update`               │
-├──────────────────────────────────┬───────────────────────────────────────────┤
-│ STACK                       conf │ POSTURE                                   │
-│  Apache HTTP Ser… ██████████ 100 │ ○ HSTS         n/a: plain HTTP            │
-│  jQuery 1.12.4    ██████████ 100 │ ✖ CSP          absent: no XSS backstop    │
-│  PHP 7.4.3        ██████████ 100 │ ✖ X-Frame-Opt  framing allowed            │
-│  WordPress 6.4.2  ██████████ 100 │ ✖ X-Content-T  MIME sniffing allowed      │
-│                                  │ ✖ Referrer-Pol unset (browser default)    │
-│                                  │ ✖ Permissions  no feature restrictions    │
-├──────────────────────────────────┴───────────────────────────────────────────┤
-│ TLS    ✖ none: served over plain HTTP                                        │
-│ CVE    ✖ 1 exploited · 1 likely · 5 total                                    │
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-│ RECON  ✖ 3 endpoints · 1 secrets (critical)                                  │
-│ ACTIVE ▲ Error page                                                          │
-│ JS     ▲ jquery-1.12.4.min.js 5.0 KB · jQuery 1.12.4 · 3 advisories (3 mediu…│
-│ HYG    ▲ 0 cookies · security.txt missing                                    │
-│ 3P     ▲ 1 third-party origin · 1 resource without SRI · declared only       │
-│ EDGE   ○ no CDN/WAF identified                                               │
-│ FAV    ○ mmh3 1799806383 · no database match                                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
- -v evidence trace · --json · --no-browser · --baseline FILE
+## Contents
 
-── Priority actions  ──────────────────────────────────────────────────────────
-   Do these first. Most urgent at the top.
-   ✖ CRITICAL Update Apache HTTP Server 2.4.41: CVE-2020-1927 is exploited in t…
-<<<<<<< HEAD
-   ✖ CRITICAL Rotate the exposed Stripe secret key in leak.js:1 (sk_l…dc (32))
-=======
-   ✖ CRITICAL Rotate the exposed Stripe secret key in leak.js:1 (sk\_l…dc (32))
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-   ✖ HIGH     Update jQuery 1.12.4 -> 3.5.0: CVE-2020-11022 is likely to be exp…
-   ✖ HIGH     Serve the site over HTTPS (it answers over plain HTTP only)
-   ▲ MEDIUM   Add or tighten the Content-Security-Policy (absent: no browser-en…
-   ○ LOW      Error page: default error page names Apache HTTP Server 2.4.41
-   ○ LOW      Set the remaining security headers: X-Frame-Options, X-Content-Ty…
+- [Install](#install)
+- [Quick start](#quick-start)
+- [What a scan does](#what-a-scan-does)
+- [Reading the report](#reading-the-report)
+- [Usage](#usage)
+- [Output formats and automation](#output-formats-and-automation)
+- [Where the vulnerability data comes from](#where-the-vulnerability-data-comes-from)
+- [What it will and will not do](#what-it-will-and-will-not-do)
+- [Limitations](#limitations)
+- [Development](#development)
+- [Licence and data](#licence-and-data)
+- [Legal notice](#legal-notice)
 
-── Vulnerabilities (CVE)  ─────────────────────────────────────────────────────
-   Known CVEs for the versions found, ranked by real-world exploitation.
-<<<<<<< HEAD
-   6 CVE(s) matched by version · 5 have no Nuclei template yet · 1 suppressed a…
-   Exploited in the wild (1)
-     Attackers are using these right now (CISA KEV). Patch first.
-     ▲ CVE-2020-1927   HIGH 7.5   KEV no template Apache HTTP Server 2.4.41
-       mod_rewrite open redirect in Apache HTTP Server 2.4.0 to 2.4.41 · versio…
-   Likely to be exploited (1)
-     High modelled chance of exploitation soon (EPSS).
-     ✔ CVE-2020-11022  MEDIUM 6.1 EPSS 31% no template jQuery 1.12.4 ▸ 3.5.0
-=======
-   Exploited in the wild (1)
-     Attackers are using these right now (CISA KEV). Patch first.
-     CVE-2020-1927   HIGH 7.5   KEV nuclei Apache HTTP Server 2.4.41
-       mod\_rewrite open redirect in Apache HTTP Server 2.4.0 to 2.4.41 · versio…
-   Likely to be exploited (1)
-     High modelled chance of exploitation soon (EPSS).
-     CVE-2020-11022  MEDIUM 6.1 EPSS 31% jQuery 1.12.4 ▸ 3.5.0
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-       XSS in jQuery htmlPrefilter
-   checked: Apache HTTP Server 2.4.41, jQuery 1.12.4, PHP 7.4.3, WordPress 6.4.2
-   Matches are by detected version. Banners can be spoofed and distributions
-   backport fixes: treat 'medium'/'low' confidence as leads to verify.
+---
 
-── Nuclei: suggested next step  ───────────────────────────────────────────────
-   Templates worth running next. Suggestions only; nothing was executed.
-<<<<<<< HEAD
-     tags: wordpress (1102), php (210), apache (143), graphql (22), jquery (14)
-   ▸ nuclei -u http://127.0.0.1:45913/ -tags wordpress,php,apache,graphql,jquer…
-   5 matched CVE(s) have no Nuclei template yet, including CVE-2020-1927,
-   CVE-2020-11022, CVE-2020-11023 (+2 more)
-   1 matched CVE(s) were suppressed as a platform mismatch, including
-   CVE-2023-25690: see the CVE section for why
-```
-=======
-     CVE-2020-1927     medium   Apache HTTP Server 2.4.41 matches CVE-2020-1927…
-     tags: wordpress (1102), php (210), apache (143), graphql (22), jquery (14)
-   ▸ nuclei -u http://127.0.0.1:60935/ -id CVE-2020-1927 -rl 20 -timeout 10
-   ▸ nuclei -u http://127.0.0.1:60935/ -tags wordpress,php,apache,graphql,jquer…
-   nuclei was not found in PATH (see
-   https://github.com/projectdiscovery/nuclei); update templates with `nuclei…
-```
+## Install
 
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-<sub>Real output (80 columns, `--brief`) from a local test fixture with a small test database. `-v` adds every finding and the evidence behind each claim.</sub>
+You need **Python 3.11 or newer** (Kali, Parrot, and recent Debian/Ubuntu ship it). Everything installs at user level; nothing needs `sudo`.
 
-## What one command does
-
-<<<<<<< HEAD
-| Stage | What you get |
-|---|---|
-| **Fingerprint** | Technologies and versions from the community Wappalyzer data ([enthec/webappanalyzer](https://github.com/enthec/webappanalyzer)), matched against the *JavaScript-rendered* page. Every detection shows the header, cookie, script, DOM node or global it came from. |
-| **Posture** | Security headers, CSP grade, TLS and certificate, HTTP/2/3, cookie flags, `security.txt`, third parties and SRI, edge/CDN attribution, header-contradiction detection. |
-| **CVEs** | Each detected version is matched to known CVEs and ranked by what matters: *exploited in the wild* (CISA KEV) → *public exploit* (Exploit-DB) → *likely* (EPSS) → *severe on paper* → *minor*. A platform precondition (e.g. a Windows-only CVE) is checked against the target's detected OS; a mismatch is shown separately as *suppressed*, never mixed into the exploitable list. Fixed versions included. |
-| **JS recon** | Endpoints (including Next.js's own route manifest and lazy-loaded chunks), GraphQL/tRPC operations, internal/staging hosts, cloud-storage references, build-time config, HTML comments, DOM/`postMessage` sinks, and **exposed secrets** — all found in code the site already serves. Secrets are always redacted and never tested. |
-| **Verify** | A single read-only request per discovered endpoint (ranked, capped) to see what's actually live, plus the standard `robots.txt`/`sitemap.xml`/OpenAPI convention paths — the same category as `security.txt`. Never a guessed path. |
-| **Active checks** | A handful of read-only requests: HTTP methods, CORS reflection, HTTP to HTTPS redirect, error-page disclosure, accepted TLS versions, GraphQL introspection, npm dependency-confusion (checked against the public npm registry, never the target). `--passive` turns the target-touching ones off. |
-| **Nuclei** | Exact CVE template IDs and validated tags, with ready-to-paste, rate-limited commands — drawn only from CVEs Nuclei can actually test; the report says exactly how many were left out and why. **Suggested, never executed.** |
-| **Report** | A priority action list, then headed sections with a one-line explanation each. `--json` for automation. |
-=======
-|Stage|What you get|
-|-|-|
-|**Fingerprint**|Technologies and versions from the community Wappalyzer data ([enthec/webappanalyzer](https://github.com/enthec/webappanalyzer)), matched against the *JavaScript-rendered* page. Every detection shows the header, cookie, script, DOM node or global it came from.|
-|**Posture**|Security headers, CSP grade, TLS and certificate, HTTP/2/3, cookie flags, `security.txt`, third parties and SRI, edge/CDN attribution, header-contradiction detection.|
-|**CVEs**|Each detected version is matched to known CVEs and ranked by what matters: *exploited in the wild* (CISA KEV) → *public exploit* (Exploit-DB) → *likely* (EPSS) → *severe on paper* → *minor*. Fixed versions included.|
-|**JS recon**|Endpoints, internal/staging hosts, cloud-storage references, HTML comments and **exposed secrets** found in the site's own code. Secrets are always redacted and never tested.|
-|**Active checks**|A handful of read-only requests: HTTP methods, CORS reflection, HTTP to HTTPS redirect, error-page disclosure, accepted TLS versions, GraphQL introspection. `--passive` turns them off.|
-|**Nuclei**|Exact CVE template IDs and validated tags, with ready-to-paste, rate-limited commands. **Suggested, never executed.**|
-|**Report**|A priority action list, then headed sections with a one-line explanation each. `--json` for automation.|
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-
-Everything happens in the terminal. The tool drives a headless Chromium internally to render JavaScript; you never open a browser, and without Chromium it falls back to static analysis.
-
-## Install (like any Kali tool: normal user, no root)
+### Recommended: the installer
 
 ```bash
-<<<<<<< HEAD
-git clone https://github.com/YOUR-GITHUB-USER/npc-fingerprint.git
-=======
 git clone https://github.com/custom-npc/npc-fingerprint.git
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
 cd npc-fingerprint
 ./install.sh
 ```
 
-<<<<<<< HEAD
-`install.sh` uses **pipx** if present (the Kali default), else **uv**, else a private virtualenv in `~/.local/share/npc-fingerprint`. It never calls `sudo`, then runs `npc-fingerprint setup`, which at user level:
+`install.sh` picks the best method available:
 
-1. makes sure a Chromium is available (uses a system Chromium if you have one, otherwise downloads Playwright's into `~/.cache`);
-=======
-`install.sh` uses **pipx** if present (the Kali default), else **uv**, else a private virtualenv in `\~/.local/share/npc-fingerprint`. It never calls `sudo`, then runs `npc-fingerprint setup`, which at user level:
+1. **pipx** if installed (the Kali default for Python tools),
+2. otherwise **uv**,
+3. otherwise a private virtualenv in `~/.local/share/npc-fingerprint`, linked into `~/.local/bin`.
 
-1. makes sure a Chromium is available (uses a system Chromium if you have one, otherwise downloads Playwright's into `\~/.cache`);
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-2. downloads the data: fingerprints, favicon hashes, JavaScript advisories, **NVD CVE applicability**, KEV, EPSS, Exploit-DB and the Nuclei template index (public sources, no keys).
+It then runs `npc-fingerprint setup`, which (still at user level):
 
-The first run downloads a few hundred MB (the NVD feeds dominate); later runs fetch only what changed. Check state any time with `npc-fingerprint setup --check`.
+- makes sure a Chromium is available for JavaScript rendering. A system Chromium is used if present; otherwise Playwright's build is downloaded into `~/.cache` (about 150 MB, once);
+- downloads the databases from public, keyless sources: technology fingerprints, favicon hashes, JavaScript library advisories, NVD CVE applicability data, CISA KEV, FIRST EPSS, Exploit-DB and the Nuclei template index.
 
-<<<<<<< HEAD
-Other ways: `pipx install .`, `uv tool install .`, or `pip install .` inside a virtualenv, then `npc-fingerprint setup`. If PATH lacks `~/.local/bin`, the installer tells you the one line to add. Uninstall: `./install.sh --uninstall`.
-=======
-Other ways: `pipx install .`, `uv tool install .`, or `pip install .` inside a virtualenv, then `npc-fingerprint setup`. If PATH lacks `\~/.local/bin`, the installer tells you the one line to add. Uninstall: `./install.sh --uninstall`.
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
+The first setup downloads a few hundred MB (mostly NVD feeds). Later runs fetch only what changed.
 
-**Minimal systems:** if Chromium cannot start because system libraries are missing, `setup` says so and the tool keeps working with `--no-browser` (static analysis). Fixing it without root is possible by installing a system Chromium; Playwright's own `install-deps` helper needs root once and is the only root-requiring option (never run for you).
-
-## Use
+Installer options:
 
 ```bash
-npc-fingerprint -u https://example.com           # everything: live progress, then the report
-npc-fingerprint -u example.com -v                # + all findings and the evidence trace
-npc-fingerprint -u https://example.com --brief   # card, priority actions, CVEs, Nuclei only
-npc-fingerprint -u https://example.com --json > report.json
-<<<<<<< HEAD
-npc-fingerprint -u https://example.com --output sarif > report.sarif   # for GitHub code scanning / DefectDojo
-npc-fingerprint -u https://example.com --diff report.json       # what changed since last time
-npc-fingerprint -f targets.txt --passive         # many targets, no active checks
-npc-fingerprint -u https://example.com --cookie "session=abc123" --header "X-Api-Key:test"   # scan behind a login
-npc-fingerprint -u https://example.com --scope api.example.net  # also allow verifying an extra, declared domain
-=======
-npc-fingerprint -u https://example.com --baseline report.json   # what changed since last time
-npc-fingerprint -f targets.txt --passive         # many targets, no active checks
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-npcf -u http://localhost:8000 --no-browser       # `npcf` is a short alias
-npc-fingerprint db update                        # refresh the data (changed NVD years only)
+./install.sh --no-setup     # install only, run `npc-fingerprint setup` later
+./install.sh --dry-run      # print what would happen
+./install.sh --uninstall    # remove it (downloaded data in ~/.local/share/npc-fingerprint is kept)
 ```
 
-<<<<<<< HEAD
-| Flag | Meaning |
+If `~/.local/bin` is not on your `PATH`, the installer prints the one line to add to your shell profile.
+
+### Manual install
+
+Any of these work, followed by `npc-fingerprint setup`:
+
+```bash
+pipx install git+https://github.com/custom-npc/npc-fingerprint.git
+```
+
+```bash
+uv tool install git+https://github.com/custom-npc/npc-fingerprint.git
+```
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate && pip install .
+```
+
+### Check the installation
+
+```bash
+npc-fingerprint setup --check
+```
+
+This lists what is installed and how fresh each database is.
+
+**No Chromium?** If Chromium cannot start (for example, missing system libraries on a minimal server), the tool says so and keeps working in static mode (`--no-browser`). You lose JavaScript-rendered detection but everything else still runs.
+
+---
+
+## Quick start
+
+```bash
+# full scan with live progress, then the report
+npc-fingerprint -u https://target.example
+
+# show the evidence behind every claim
+npc-fingerprint -u https://target.example -v
+
+# just the one-screen summary card
+npc-fingerprint -u https://target.example --summary
+
+# many targets from a file (one per line, # comments allowed)
+npc-fingerprint -f scope.txt --json > results.json
+
+# authenticated, low-privilege session
+npc-fingerprint -u https://app.target.example --cookie "session=..." --header "Authorization: Bearer ..."
+```
+
+A bare host (`target.example`) tries `https://` first, then falls back to `http://`.
+
+---
+
+## What a scan does
+
+Each stage reports its progress live and degrades to a warning instead of failing the whole scan.
+
+| Stage | What you get |
 |---|---|
-| `-u, --url` / positional, `-f FILE` | Targets. A bare host tries `https://` then `http://`. |
-| `--output {text,json,sarif}` | Report format; `--json` still works as a shorthand for `--output json`. |
-| `-v` / `--brief` / `--summary` | Everything + evidence / the parts you act on / the one-screen card only. |
-| `--passive` | No active checks or endpoint/schema verification (the page is still loaded; the npm registry check still runs, since it never touches the target). |
-| `--offline` | No network except the target; CVE data and npm checks from local files/caches only. |
+| **Load** | The page rendered in headless Chromium (or fetched statically with `--no-browser`), with the full network log. |
+| **TLS** | Protocol version, ALPN (HTTP/2), certificate issuer, expiry and subject alternative names. |
+| **Fingerprint** | Technologies and versions from the community Wappalyzer data ([enthec/webappanalyzer](https://github.com/enthec/webappanalyzer)), matched against headers, cookies, meta tags, script URLs, the rendered DOM and JavaScript globals. Every detection lists the signal it came from. Header-only claims are marked `claimed`, and contradictions mark a technology `disputed`. |
+| **Favicon** | Shodan-compatible mmh3 hash and MD5, matched against known product favicons. |
+| **Bundles** | Banner comments and source-map pointers in the site's JavaScript bundles (another source of library versions). |
+| **JS recon** | Endpoints (including Next.js route manifests and lazy-loaded chunks), GraphQL and tRPC operation names, internal and staging hostnames, cloud-storage references, build-time environment variable names, interesting HTML comments, DOM and `postMessage` sinks, and **exposed secrets**, all from code the site already serves. Secrets are always redacted and never tested. |
+| **Verify** | One read-only request per discovered endpoint (ranked and capped), plus the standard published discovery files: `robots.txt`, `sitemap.xml`, OpenID configuration, and OpenAPI/Swagger documents. Each endpoint is classified as live, auth-required, redirecting, or stale. Requests run concurrently. If bot protection blocks the plain HTTP client, the browser re-checks them. |
+| **Active checks** | A handful of read-only requests: advertised HTTP methods, CORS reflection of an unknown origin, HTTP-to-HTTPS redirect, error-page version disclosure, accepted TLS versions, GraphQL introspection (only if the site's own code names a GraphQL endpoint), and npm dependency-confusion candidates (checked against the public npm registry, never the target). `--passive` turns off every check that touches the target. |
+| **CVEs** | Detected versions matched to known CVEs, ranked by exploitation evidence (see below). |
+| **Nuclei** | Exact CVE template IDs and validated technology tags, with ready-to-paste, rate-limited commands. **Suggested, never executed.** |
+
+---
+
+## Reading the report
+
+The report opens with a summary card, then sections ordered by how actionable they are:
+
+1. **Priority actions**: the most urgent items across every stage.
+2. **Vulnerabilities (CVE)**: version-matched CVEs, exploited-in-the-wild first.
+3. **JavaScript recon**: endpoints, secrets, hosts and the verification results.
+4. **Technology stack**: what was detected, with confidence.
+5. **JavaScript libraries and bundles**
+6. **Active checks**
+7. **Nuclei: suggested next step**
+8. Edge and CDN attribution, TLS, security headers, cookies and third parties.
+
+Excerpt from a scan of the local test fixture (ASCII mode, as printed when output is not a terminal):
+
+```
+-- JavaScript recon  ------------------------------------------------------------------
+   What the site's own code reveals. Nothing is tested; secrets redacted.
+   + Secrets: none found in 1 scripts and the page
+   o Endpoints: 4 referenced: 1 admin, 3 api
+     admin    /admin/panel
+     api      /api/v2/orders
+     api      /api/v1/users
+   o /robots.txt: 2 Disallow rule(s)
+   o /openapi.json: Fixture API (OpenAPI 3.0.3, 3 paths)
+   o Endpoint verification: 5 checked, 3 confirmed live
+     + /admin/panel  HTTP 403: exists, requires authentication
+     + /api/v2/orders  HTTP 200: live
+     + /api/v1/users  HTTP 200: live
+     - /api/v1/legacy-report  HTTP 404: not found (a stale reference in the site's own ~
+     - /api/v1/orders (shadow)  HTTP 404: not found (a stale reference in the site's ow~
+```
+
+A **shadow** endpoint is an older version of a path the site's own code uses (the code names `/api/v2/orders`, so `/api/v1/orders` is checked too). Old API versions are often left running with weaker controls.
+
+### CVE ranking
+
+Each CVE is placed in one tier, most urgent first:
+
+| Tier | Meaning |
+|---|---|
+| **exploited** | Listed in CISA KEV: confirmed exploitation in the wild. |
+| **weaponized** | Public exploit code exists (Exploit-DB). |
+| **likely** | EPSS gives a meaningful probability of exploitation. |
+| **severe** | High or critical CVSS, but no exploitation evidence yet. |
+| **minor** | Everything else. |
+| **suppressed** | The CVE's own data requires a platform the target is plainly not running (for example a Windows-only CVE on a Linux host). Shown separately with the reason, never silently dropped. |
+
+Every match also carries a confidence level. A version seen only in a spoofable banner, a distribution build (which may have backported fixes), or an imprecise version string lowers it. Treat `medium` and `low` matches as leads to verify, not findings to report.
+
+---
+
+## Usage
+
+```
+npc-fingerprint [options] -u URL [-u URL ...]
+npc-fingerprint [options] -f targets.txt
+npc-fingerprint setup [--check]
+npc-fingerprint db update | db status
+```
+
+`npcf` is installed as a short alias.
+
+### Targets and scope
+
+| Option | Description |
+|---|---|
+| `-u, --url URL` | Target URL or host. Repeatable. Positional URLs work too. |
+| `-f, --file FILE` | One target per line; `#` comments allowed. |
+| `--scope DOMAIN[,DOMAIN...]` | Extra domains, beyond the target's own registrable domain, that endpoint verification and active checks may contact. Anything else found in the site's code is reported but **never requested**. |
+
+### Depth and speed
+
+| Option | Description |
+|---|---|
+| `--no-browser` | Static HTML only. Much faster and needs no Chromium, but misses single-page apps, JavaScript globals and DOM rules. |
+| `--passive` | Load the page only. No verification requests and no active checks against the target. |
+| `--offline` | No network except the target: CVE data from local files and caches only. |
 | `--skip LIST` | Skip stages: `favicon,bundle,recon,verify,active,vulns,nuclei,dns`. |
-| `--no-browser` | Static HTML only: fast, misses JavaScript-rendered content. |
-| `--baseline FILE` / `--diff FILE` | Same flag, two names. Previous `--json`; adds a drift view (new/removed technologies, CVEs, secrets, header changes). |
-| `--scope DOMAIN[,...]` | Extra domain(s), beyond the target's own, allowed for endpoint verification; anything else found stays reported, never requested. |
-| `--header NAME:VALUE` (repeatable), `--cookie VALUE` | Sent on every request — for one low-privilege authenticated scan. There's no built-in unauthenticated-vs-authenticated diff yet (see Limitations). |
-| `--no-live`, `--ascii`, `--no-color`, `-q`, `--width N` | Terminal tuning. `NO_COLOR` and `NPC_NO_ANIM=1` (reduced motion) are honoured. |
-| `setup [--check --no-browser --no-data --since YEAR]`, `db update [--only LIST --force]`, `db status` | Install and refresh data. |
-=======
-|Flag|Meaning|
-|-|-|
-|`-u, --url` / positional, `-f FILE`|Targets. A bare host tries `https://` then `http://`.|
-|`--json`|Pure JSON on stdout; no colour, no live view.|
-|`-v` / `--brief` / `--summary`|Everything + evidence / the parts you act on / the one-screen card only.|
-|`--passive`|No active checks (the page is still loaded).|
-|`--offline`|No network except the target; CVE data from local files and caches.|
-|`--skip LIST`|Skip stages: `favicon,bundle,recon,active,vulns,nuclei,dns`.|
-|`--no-browser`|Static HTML only: fast, misses JavaScript-rendered content.|
-|`--baseline FILE`|Previous `--json`; adds a drift view (new/removed technologies, CVEs, secrets, header changes).|
-|`--no-live`, `--ascii`, `--no-color`, `-q`, `--width N`|Terminal tuning. `NO\_COLOR` and `NPC\_NO\_ANIM=1` (reduced motion) are honoured.|
-|`setup \[--check --no-browser --no-data --since YEAR]`, `db update \[--only LIST --force]`, `db status`|Install and refresh data.|
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
+| `--no-dns` | Skip public DNS lookups (same as `--skip dns`). |
+| `--timeout SEC` | Per-target time budget (default 20). |
+| `--no-cache` | Ignore the favicon and OSV caches. |
 
-Exit codes: `0` ok, `1` a target was unreachable, `2` usage error, `130` interrupted.
+### Authenticated scans
 
-### Reading the CVE section
-
-<<<<<<< HEAD
-Matching a version is not the same as being exploitable, so CVEs are grouped by evidence of real-world use, each with a one-line meaning, and a **state** icon that's consistent with the rest of the report:
-
-| Group | Meaning |
+| Option | Description |
 |---|---|
-| Exploited in the wild | In CISA's KEV catalogue. Patch first. |
-| Public exploit available | Exploit code exists (Exploit-DB). |
-| Likely to be exploited | EPSS probability of 10% or more in the next 30 days. |
-| Severe, no known exploitation | High CVSS but no sign of use. |
-| Lower priority | Everything else. |
-| Suppressed: platform mismatch | The version matches, but the CVE needs an OS the target plainly isn't running (e.g. a Windows-only IIS CVE on a Linux-hosted site). Shown for transparency, never actionable, never suggested to Nuclei. |
+| `--cookie VALUE` | Raw `Cookie` header sent on every request. |
+| `--header NAME:VALUE` | Extra header on every request. Repeatable, e.g. `--header "Authorization: Bearer ..."`. |
 
-Every match also carries:
-- **A state** — ✔ confirmed, ▲ lead, ○ unverified, or − suppressed — driven by the evidence behind it, not just severity.
-- **A coverage badge** — `nuclei` (Nuclei can test this now), `no template` (a real match, but Nuclei has nothing for it yet), or `mismatch` (platform-suppressed) — so a report naming several CVEs never leaves you guessing why Nuclei's suggestions came back shorter than the CVE list. A one-line summary above the groups spells out the same three counts.
-- **Honest caveats**: a version taken only from a banner can be spoofed, and Linux distributions backport fixes without changing the version (`Apache/2.4.41 (Ubuntu)`), so those matches are marked *medium* confidence — leads to verify, not verdicts. `-v` shows the exact signals behind the confidence level (`confidence_signals`).
-=======
-Matching a version is not the same as being exploitable, so CVEs are grouped by evidence of real-world use, each with a one-line meaning:
+### Output
 
-|Group|Meaning|
-|-|-|
-|Exploited in the wild|In CISA's KEV catalogue. Patch first.|
-|Public exploit available|Exploit code exists (Exploit-DB).|
-|Likely to be exploited|EPSS probability of 10% or more in the next 30 days.|
-|Severe, no known exploitation|High CVSS but no sign of use.|
-|Lower priority|Everything else.|
+| Option | Description |
+|---|---|
+| `-v, --verbose` | Show the evidence chain behind every claim and every finding. |
+| `--brief` | Only the card, priority actions, CVEs and Nuclei suggestions. |
+| `--summary` | Only the one-screen card. |
+| `--json` / `--output json` | Machine-readable report on stdout. |
+| `--output sarif` | SARIF 2.1.0, for GitHub code scanning, DefectDojo and similar. |
+| `--baseline FILE` / `--diff FILE` | Compare with a previous `--json` report and show what was added, removed or changed. |
+| `-q, --quiet` | No progress output on stderr. |
+| `--no-live` | Plain progress lines instead of the animated view (also `NPC_NO_ANIM=1`). |
+| `--no-color`, `--ascii`, `--width COLS` | Terminal rendering controls. `NO_COLOR` is honoured. |
 
-Badges show `KEV`, `PoC`, `EPSS %` and `nuclei` (a template exists). Each match also carries honest caveats: a version taken only from a banner can be spoofed, and Linux distributions backport fixes without changing the version (`Apache/2.4.41 (Ubuntu)`), so those matches are marked *medium* confidence: leads to verify, not verdicts.
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
+### Databases
 
-### Where the CVE data comes from (and why)
+| Command | Description |
+|---|---|
+| `npc-fingerprint setup` | First-time setup: Chromium plus all databases. |
+| `npc-fingerprint setup --check` | What is installed and how fresh it is. |
+| `npc-fingerprint db update` | Refresh the databases. `--only enthec,favicons,retire,nvd,enrich` limits it; `--since YEAR` sets the first NVD year (default 2010). |
+| `npc-fingerprint db update --from-tar FILE` | Build the technology database from a local webappanalyzer tarball (air-gapped use). |
+| `npc-fingerprint db status` | Database summary. |
+| `--db-dir DIR` | Use a different database directory. Default: `~/.local/share/npc-fingerprint/data` on Linux, `~/Library/Application Support/npc-fingerprint/data` on macOS, `%LOCALAPPDATA%\npc-fingerprint\data` on Windows. Set `NPC_FINGERPRINT_HOME` to move data and caches together. |
 
-* **OSV.dev** for framework and library versions (npm, PyPI, Packagist, Maven, RubyGems, Go): free, keyless, current, and version-range exact per ecosystem. Only a package name and version are sent, never the target. Answers are cached for 24 h and survive outages.
-* **NVD 2.0 feeds** (official, free, bulk) for server software and CMSs without a package ecosystem (nginx, Apache, PHP, WordPress, ...), stored in a compact local SQLite file.
-* **Enrichment:** CISA KEV, FIRST EPSS, Exploit-DB, nuclei-templates.
+Keep the databases fresh: the tool warns when the fingerprint data is more than 14 days old.
 
-<<<<<<< HEAD
-NVD alone is no longer enough: NIST now triages enrichment and many new CVEs arrive with no affected-product data. The tool counts those and tells you ("NVD has not analysed N recent CVEs that mention nginx") instead of silently reporting nothing. Details in [docs/RESEARCH.md](docs/RESEARCH.md), including the full round-3 decision log (every proposed feature: implemented, deferred, or rejected, with why).
+---
 
-## Guarantees
+## Output formats and automation
 
-* **Defensive and read-only.** No exploitation, brute forcing, credential testing, subdomain enumeration or hidden-path discovery. Active and verification checks are single GET/OPTIONS/HEAD requests (plus one read-only GraphQL query if the site's own JavaScript names a GraphQL endpoint). Endpoint reachability and shadow-version checks follow only paths the site's own code or declared conventions named — nothing is guessed.
-* **Scope-guarded.** Every new active-probing feature checks the target's own domain (or an explicitly declared `--scope`) before requesting anything; out-of-scope references are still reported, never fetched.
-* **Secrets never leave the page in full.** Findings show the first 4 and last 2 characters and the length. Found credentials are never used or validated.
-* **Nothing is executed for you.** Nuclei commands are text. The suggestion module has no way to launch a process (enforced by a test that patches `subprocess.run`/`Popen` to fail loudly if called).
-* **Our own follow-up requests stay out of internal address space** when the target is public (no pointing the tool at `169.254.169.254` through a hostile page).
-* **What leaves your machine:** requests to the target; package name and version to OSV; scoped package names to the public npm registry; DNS lookups to your resolver; downloads during `setup`/`db update`. Nothing else.
-* **Evidence for every claim.** Weak evidence is labelled weak; header-only claims are marked `claimed`; contradictions mark technologies `disputed`; a CVE whose platform doesn't match is marked `suppressed`, never silently dropped or silently kept.
-=======
-NVD alone is no longer enough: NIST now triages enrichment and many new CVEs arrive with no affected-product data. The tool counts those and tells you ("NVD has not analysed N recent CVEs that mention nginx") instead of silently reporting nothing. Details in [docs/RESEARCH.md](docs/RESEARCH.md).
+Progress goes to **stderr**; the report goes to **stdout**, so piping is safe:
 
-## Guarantees
+```bash
+# JSON for your own tooling
+npc-fingerprint -f scope.txt --json -q > results.json
 
-* **Defensive and read-only.** No exploitation, brute forcing, credential testing, subdomain enumeration or hidden-path discovery. Active checks are single GET/OPTIONS/HEAD requests (plus one read-only GraphQL query if the site's own JavaScript names a GraphQL endpoint).
-* **Secrets never leave the page in full.** Findings show the first 4 and last 2 characters and the length. Found credentials are never used or validated.
-* **Nothing is executed for you.** Nuclei commands are text. The suggestion module has no way to launch a process.
-* **Our own follow-up requests stay out of internal address space** when the target is public (no pointing the tool at `169.254.169.254` through a hostile page).
-* **What leaves your machine:** requests to the target; package name and version to OSV; DNS lookups to your resolver; downloads during `setup`/`db update`. Nothing else.
-* **Evidence for every claim.** Weak evidence is labelled weak; header-only claims are marked `claimed`; contradictions mark technologies `disputed`.
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
+# every confirmed-live endpoint discovered in the site's JavaScript
+jq -r '.reports[].recon.reachability.items[] | select(.state=="confirmed") | "\(.status_code) \(.url)"' results.json
+
+# technologies with versions
+jq -r '.reports[].technologies[] | select(.version) | "\(.name) \(.version)"' results.json
+
+# what changed since the last scan
+npc-fingerprint -u https://target.example --json -q > today.json
+npc-fingerprint -u https://target.example --diff yesterday.json
+```
+
+The exit code is `0` when every target was reachable, `1` if any target could not be loaded, `2` for usage errors and `130` when interrupted.
+
+---
+
+## Where the vulnerability data comes from
+
+All sources are free and need no API key.
+
+- **[OSV.dev](https://osv.dev)** for framework and library versions (npm, PyPI, Packagist, Maven, RubyGems, Go). Only a package name and version are sent, never the target. Answers are cached for 24 hours and survive outages.
+- **NVD 2.0 JSON feeds** for server software and CMSs without a package ecosystem (nginx, Apache, PHP, WordPress, ...), stored in a compact local SQLite database.
+- **[retire.js](https://github.com/RetireJS/retire.js)** advisories for client-side JavaScript libraries.
+- **Enrichment:** [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), [FIRST EPSS](https://www.first.org/epss/), [Exploit-DB](https://www.exploit-db.com/), and the [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) index.
+
+NVD alone is no longer enough: many recent CVEs arrive without affected-product data. The tool counts those per product and tells you ("NVD has not analysed N recent CVEs that mention nginx") instead of silently reporting nothing.
+
+The reasoning behind each data source and library choice is in [Docs/Research.md](Docs/Research.md).
+
+---
+
+## What it will and will not do
+
+**It will:**
+
+- load the target page as a browser would, and make a bounded number of extra read-only requests: `GET`, `HEAD` and `OPTIONS`, plus one `POST` carrying a read-only GraphQL introspection query (`{__schema{queryType{name}}}`) when the site's own code names a GraphQL endpoint;
+- request only paths the site itself references, or a short fixed list of published discovery files;
+- stay inside the target's registrable domain, plus anything you add with `--scope`;
+- show secrets redacted to their first 4 and last 2 characters plus the length, so reports are safe to share.
+
+**It will not:**
+
+- exploit anything, brute-force, fuzz, or guess hidden paths;
+- use, test or validate any credential it finds;
+- enumerate subdomains;
+- run Nuclei or any other tool for you (commands are printed as text);
+- send its own follow-up requests into internal address space on behalf of a public page (so a hostile page cannot point it at `169.254.169.254`).
+
+**What leaves your machine:** requests to the target; package names and versions to OSV; npm package names to the public npm registry; DNS lookups to your resolver; database downloads during `setup` and `db update`. Nothing else.
+
+---
 
 ## Limitations
 
-* Version matching cannot see backports or custom builds; the caveats above are the mitigation, not a cure.
-<<<<<<< HEAD
-* **Platform detection is a lead, not a certificate.** It reads Server/X-Powered-By banners and known Linux-hosting edges (Vercel, Netlify, CloudFront, ...); an undetermined platform never suppresses a finding, but a platform *claimed* by a spoofable banner is still only as trustworthy as that banner.
-* Technologies detected without a version cannot be matched and are listed as "not checked".
-* NVD gaps (above). OSV covers packaged software only. CVSS v4-only records fall back to the vendor's severity label.
-* Static mode cannot see JavaScript globals, DOM rules or XHR hosts. JS recon in static mode downloads at most 8 first-party scripts (plus any Next.js manifest chunks and lazy chunks found, bounded separately).
-* The secret scanner is pattern-based: high-confidence formats are reliable; generic "hard-coded credential" hits are medium confidence by design.
-* **DOM/`postMessage` sinks are leads, not findings**: a sink's presence, or a listener with no `.origin` check in the next ~300 characters of code, is a place worth a manual look, not proof of exploitability.
-* **Next.js mining relies on the app's own build manifest**, which only exists for that framework; other bundlers only get the generic literal-reference lazy-chunk following, which finds less.
-* **No automated authenticated-vs-unauthenticated comparison yet.** `--cookie`/`--header` let you scan one session (e.g. low-privilege logged-in); diffing that against an anonymous run to spot privilege-escalation surface is not implemented (see docs/RESEARCH.md for why it's deferred, not dropped).
-=======
-* Technologies detected without a version cannot be matched and are listed as "not checked".
-* NVD gaps (above). OSV covers packaged software only. CVSS v4-only records fall back to the vendor's severity label.
-* Static mode cannot see JavaScript globals, DOM rules or XHR hosts. JS recon in static mode downloads at most 8 first-party scripts.
-* The secret scanner is pattern-based: high-confidence formats are reliable; generic "hard-coded credential" hits are medium confidence by design.
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-* TLS version probing depends on your local OpenSSL; versions it cannot try are reported as "could not be tested", never as a pass.
-* Page subresources load exactly as in any browser, including requests a hostile public page makes to internal addresses.
-* Tested here with fixture servers and Playwright 1.56/Chromium 141; the CI workflow runs the matrix on Python 3.11-3.14 once the repo is on GitHub.
+- Version matching cannot see backported fixes or custom builds. The confidence caveats are the mitigation, not a cure.
+- Technologies detected without a version cannot be matched to CVEs; they are listed as not checked.
+- OSV covers packaged software only; NVD has gaps for recent CVEs (counted and shown).
+- Static mode (`--no-browser`) cannot see JavaScript globals, DOM rules or XHR hosts, and downloads at most 8 first-party scripts for recon.
+- The secret scanner is pattern-based. High-confidence formats (cloud keys, tokens with fixed prefixes) are reliable; generic "hard-coded credential" hits are medium confidence by design.
+- DOM and `postMessage` sinks are places worth a manual look, not proof of a vulnerability.
+- TLS version probing depends on your local OpenSSL; versions it cannot try are reported as untested, never as a pass.
+- The page's own subresources load exactly as they would in any browser.
+
+---
 
 ## Development
 
 ```bash
-<<<<<<< HEAD
-pip install -e ".[dev]" && python -m playwright install chromium
-python -m unittest discover -s tests -v     # 220+ tests, local fixtures only, no real third-party hosts
-=======
-pip install -e ".\[dev]" \&\& python -m playwright install chromium
-python -m unittest discover -s tests -v     # 160+ tests, local fixtures only, no real third-party hosts
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
-ruff check .
+git clone https://github.com/custom-npc/npc-fingerprint.git
+cd npc-fingerprint
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md). Dependencies float to the newest releases (no upper bounds) and Dependabot opens weekly update PRs.
+```bash
+make test     # unit tests plus end-to-end scans of a local fixture site (127.0.0.1 only)
+```
+
+```bash
+make lint     # ruff
+```
+
+Layout:
+
+```
+src/npc_fingerprint/
+  cli.py          command line, setup and db subcommands
+  scanner.py      runs the stages for each target
+  fetch/          browser (Playwright) and static (niquests) page loading
+  modules/        one file per stage: tech, tls, favicon, bundle, jsrecon, verify, active, ...
+  vulns/          OSV, NVD, KEV/EPSS/Exploit-DB enrichment and CVE ranking
+  db/             database download and loading
+  render/         terminal report, live view, JSON and SARIF
+  data/           bundled seed data and rule files
+tests/            unittest suite and the local fixture site
+Docs/Research.md  why each data source and library was chosen
+```
+
+---
 
 ## Licence and data
 
-GPL-3.0-or-later (`LICENSE`). Downloaded data keeps its own licence: enthec/webappanalyzer (GPL-3.0), retire.js (Apache-2.0), OWASP favicon database (CC BY 3.0), Exploit-DB (GPL-2.0 data), NVD/KEV/EPSS (public data), nuclei-templates (check its repository licence before redistributing a built copy). Nothing but small hand-written seed files is bundled. I am not a lawyer; verify before redistributing.
+The code is GPL-3.0-or-later (see [LICENSE](LICENSE)). Downloaded data keeps its own licence: enthec/webappanalyzer (GPL-3.0), retire.js (Apache-2.0), the OWASP favicon database (CC BY 3.0), Exploit-DB (GPL-2.0 data), NVD/KEV/EPSS (public data), and nuclei-templates (check its repository before redistributing a built copy). Only small hand-written seed files are bundled.
 
 ## Legal notice
 
-Use this tool only on systems you own or are explicitly authorised to assess. It performs ordinary page loads and a few read-only requests, but you are responsible for complying with law, terms of service and scope agreements. Provided without warranty.
-<<<<<<< HEAD
-=======
-
->>>>>>> bb7f678485965c5717967a6ddc67f4a955146a16
+Use this tool only on systems you own or are explicitly authorised to test, and stay within the scope and rules of the program or engagement. It performs ordinary page loads and a small number of read-only requests, but you are responsible for complying with the law, terms of service and scope agreements. Provided without warranty.
