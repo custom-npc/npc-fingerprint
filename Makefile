@@ -7,7 +7,7 @@ dev:                ## editable install with dev tools
 	python -m pip install -e ".[dev]"
 
 test:               ## run the test suite
-	python -m unittest discover -s tests -v
+	python -m unittest discover -s tests -t . -v
 
 lint:               ## real-bug lint (needs ruff)
 	ruff check .

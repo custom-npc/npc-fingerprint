@@ -197,7 +197,6 @@ def run(techs: list[dict], tech_defs: dict, vdb: VulnDB, osv: OsvClient | None, 
                "kev": {"available": bool(vdb.meta().get("kev_count"))}, "epss": {"available": bool(vdb.meta().get("epss_count"))}}
     matches: dict[tuple[str, str], dict] = {}
     no_source: list[str] = []
-    notes: dict[str, list[str]] = {}
 
     def add(t: Target, m: dict) -> None:
         key = (m["id"], t.name)

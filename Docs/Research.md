@@ -88,7 +88,6 @@ Kali (and recent Debian/Ubuntu) enforce PEP 668, so system-wide `pip install` is
 ## Dependency floors (current at time of writing)
 
 playwright 1.64, niquests 3.21, regex 2026.9, mmh3 5.3, rich 15, dnspython 2.9 (Python 3.11+), PyYAML 6.0.3. No upper bounds, so new installs take the newest releases; Dependabot raises weekly update PRs.
-<<<<<<< HEAD
 
 ---
 

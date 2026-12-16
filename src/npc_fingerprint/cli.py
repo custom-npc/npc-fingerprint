@@ -165,7 +165,7 @@ def ensure_browser(say=lambda m: None) -> tuple[bool, str]:
         return path
     try:
         return True, attempt()
-    except BrowserUnavailable as first:
+    except BrowserUnavailable:
         say("Chromium not found; installing it for your user (this downloads ~150 MB once)")
         try:
             r = subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], capture_output=True, text=True, timeout=1800)

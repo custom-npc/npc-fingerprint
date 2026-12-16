@@ -49,7 +49,7 @@ def load(directory: Path | None = None) -> DBBundle:
         notes.append("no favicon database installed; run `npc-fingerprint db update` (favicon matching disabled)")
     retire = _load(d / "retire.json")
     if not retire:
-        retire, rseed = _seed("seed_retire.json"), True
+        retire = _seed("seed_retire.json")
         notes.append("using the bundled seed retire.js subset; run `npc-fingerprint db update` for the full set")
     meta = _load(d / "meta.json") or {}
     return DBBundle(techs, cats, favicons, retire, meta, seed, notes)

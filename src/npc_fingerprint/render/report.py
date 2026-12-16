@@ -79,12 +79,27 @@ def _cve_line(sec: Section, it: dict, g: dict, detail: bool) -> None:
             sec.line([(trunc(why, 70), "dim")] + ([(f" {g['dot']} {trunc(cav, 60)}", "warn")] if cav else []), 7)
 
 
+SECTION_ORDER = (
+    "Priority actions",
+    "Vulnerabilities (CVE)",
+    "JavaScript recon",
+    "Technology stack",
+    "JavaScript libraries and bundles",
+    "Active checks",
+    "Nuclei: suggested next step",
+    "Edge and header consistency",
+    "TLS and protocol",
+    "Security headers",
+    "Third parties, cookies and disclosure",
+)
+
+
 def build_sections(rep: dict, g: dict, width: int, verbose: bool = False, brief: bool = False) -> list[Line]:
     W = max(40, min(width, 100))
-    out: list[Line] = []
+    built: list[tuple[str, list[Line]]] = []
 
     def add(sec: Section) -> None:
-        out.extend(sec.lines())
+        built.append((sec.title, sec.lines()))
 
     # 1. priority actions ------------------------------------------------------------------------------------------
     s = Section("Priority actions", "Do these first. Most urgent at the top.", g, W)
@@ -344,4 +359,8 @@ def build_sections(rep: dict, g: dict, width: int, verbose: bool = False, brief:
             s.line([(g["na"], "dim"), (" nothing specific to suggest for this target", "dim")])
     add(s)
 
+    # Most actionable first: what is exploitable and what the app exposes, then the attack surface, then posture.
+    rank = {t: i for i, t in enumerate(SECTION_ORDER)}
+    built.sort(key=lambda tl: rank.get(tl[0], len(rank)))
+    out: list[Line] = [ln for _, lines in built for ln in lines]
     return out[:-1] if out and out[-1] == [("", "")] else out

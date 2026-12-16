@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
 
 from ..fetch.snapshot import PageSnapshot
@@ -18,7 +19,8 @@ from .scope import in_scope
 RANK = {"admin": 0, "auth": 1, "api": 2, "file": 3, "route": 4, "ops": 5, "other": 6}
 MAX_CHECKS = 15
 MAX_SHADOW = 6
-DELAY = 0.12
+WORKERS = 6           # concurrent read-only GETs per target (replaces the old one-at-a-time loop with a fixed sleep)
+MAX_BACKOFF = 5.0     # cap for honouring Retry-After between batches
 SHADOW_RX = re.compile(r"^(.*/)v(\d+)(/.*)?$", re.I)
 
 # Standard, published convention paths — the same category as /.well-known/security.txt. Never guessed beyond
@@ -71,46 +73,96 @@ def _classify(status: int) -> tuple[str, str]:
     return "lead", f"HTTP {status}"
 
 
-def reachability(snap: PageSnapshot, fetcher, recon_endpoints: dict, target_host: str, allowed_scope: list[str] | None = None) -> dict:
-    """A single read-only GET per candidate, status-coded and scope-checked. Backs off if the server asks to
-    via Retry-After, and never requests anything outside scope — those are reported as suppressed, not fetched."""
+def _batches(items: list, n: int):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
+
+
+def _needs_recheck(r) -> bool:
+    """A failed request or a 403 from the plain HTTP client may be bot protection reacting to the client rather than
+    the path: worth one more look through the real browser when there is one."""
+    return r is None or bool(r.error) or r.status == 403
+
+
+def _get_all(fetcher, fallback, urls: list[str], status_only: bool = False, **kw) -> list:
+    """Concurrent GETs through `fetcher` (the thread-safe static client), then a re-check through `fallback` (the
+    browser) for responses that look like the client, not the path, was refused (bot protection often 403s plain
+    HTTP clients). The re-check first runs concurrently inside the open page; anything it cannot settle (redirects,
+    cross-origin or CSP refusals) is re-checked one by one through the browser's request API. When only the status
+    code matters the re-check is a HEAD, with GET as the fallback for servers that refuse HEAD."""
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        out = list(pool.map(lambda u: fetcher.get(u, **kw), urls))
+    if fallback is not None and fallback is not fetcher:
+        redo = [i for i, r in enumerate(out) if _needs_recheck(r)]
+        if redo and hasattr(fallback, "get_many"):
+            many = (fallback.get_many([urls[i] for i in redo], method="HEAD") if status_only
+                    else fallback.get_many([urls[i] for i in redo], method="GET", max_bytes=kw.get("max_bytes", 50_000)))
+            settled = set()
+            for i, r2 in zip(redo, many):
+                if r2 is not None and r2.status not in (405, 501):
+                    out[i] = r2          # the browser's own answer, even a 403: no need to ask the browser twice
+                    settled.add(i)
+            redo = [i for i in redo if i not in settled]
+        for i in redo:
+            u = urls[i]
+            r2 = fallback.get(u, **{**kw, "method": "HEAD"}) if status_only else None
+            if r2 is None or r2.error or r2.status in (405, 501):
+                r2 = fallback.get(u, **kw)
+            if r2 is not None and not r2.error:
+                out[i] = r2
+    return out
+
+
+def _retry_after(r) -> float:
+    ra = r.header("retry-after") if r is not None and not r.error else None
+    return min(MAX_BACKOFF, float(ra.strip())) if ra and ra.strip().isdigit() else 0.0
+
+
+def reachability(snap: PageSnapshot, fetcher, recon_endpoints: dict, target_host: str, allowed_scope: list[str] | None = None,
+                 fallback=None) -> dict:
+    """A single read-only GET per candidate (first 256 bytes only), status-coded and scope-checked. Requests run in
+    small concurrent batches; if the server sends Retry-After, the next batch waits for it. Nothing outside scope is
+    ever requested: those are reported as suppressed, not fetched."""
     cands = pick_candidates(recon_endpoints)
     shadows = shadow_versions([c["value"] for c in cands if c["value"].startswith("/")])
-    results, requests, delay = [], 0, DELAY
+    results: list[dict] = []
+    todo: list[tuple[dict, str]] = []
     for item in cands + shadows:
         val = item["value"]
         url = val if val.startswith(("http://", "https://")) else urljoin(snap.final_url, val)
         if not in_scope(url, target_host, allowed_scope):
             results.append({**item, "url": trunc(url, 160), "state": "suppressed", "status_code": None, "note": "outside scope: not requested"})
-            continue
-        if fetcher is None:
+        elif fetcher is None:
             results.append({**item, "url": trunc(url, 160), "state": "unverified", "status_code": None, "note": "no fetcher available"})
-            continue
-        if requests:
-            time.sleep(delay)
-        requests += 1
-        snap.extra_requests.append("verify:reachability")
-        r = fetcher.get(url, max_bytes=256, follow=False)
-        if r is None or r.error:
-            results.append({**item, "url": trunc(url, 160), "state": "unverified", "status_code": None, "note": (r.error if r else "request blocked")[:80] if r else "request blocked"})
-            continue
-        ra = r.header("retry-after")
-        if ra and ra.strip().isdigit():
-            delay = max(delay, min(5.0, int(ra.strip())))
-        state, note = _classify(r.status)
-        results.append({**item, "url": trunc(url, 160), "state": state, "status_code": r.status, "note": note})
+        else:
+            todo.append((item, url))
+    requests = 0
+    for i, batch in enumerate(_batches(todo, WORKERS)):
+        responses = _get_all(fetcher, fallback, [u for _, u in batch], status_only=True, max_bytes=256, follow=False)
+        requests += len(batch)
+        snap.extra_requests.extend(["verify:reachability"] * len(batch))
+        for (item, url), r in zip(batch, responses):
+            if r is None or r.error:
+                results.append({**item, "url": trunc(url, 160), "state": "unverified", "status_code": None,
+                                "note": (r.error or "request failed")[:80] if r else "request blocked"})
+                continue
+            state, note = _classify(r.status)
+            results.append({**item, "url": trunc(url, 160), "state": state, "status_code": r.status, "note": note})
+        wait = max((_retry_after(r) for r in responses), default=0.0)
+        if wait and (i + 1) * WORKERS < len(todo):
+            time.sleep(wait)
     return {"checked": len(results), "requests": requests, "items": results,
             "note": "One read-only GET per item; nothing guessed beyond the site's own JavaScript and the versioned-path convention it already uses."}
 
 
-def schema_discovery(snap: PageSnapshot, fetcher) -> dict:
+def schema_discovery(snap: PageSnapshot, fetcher, fallback=None) -> dict:
     found = []
     if fetcher is None:
         return {"found": found, "checked": 0}
-    for path in SCHEMA_PATHS:
-        url = origin_of(snap.final_url) + path
-        r = fetcher.get(url, max_bytes=50_000)
-        snap.extra_requests.append(f"verify:{path}")
+    base = origin_of(snap.final_url)
+    fetched = _get_all(fetcher, fallback, [base + path for path in SCHEMA_PATHS], max_bytes=50_000)
+    snap.extra_requests.extend(f"verify:{path}" for path in SCHEMA_PATHS)
+    for path, r in zip(SCHEMA_PATHS, fetched):
         if r is None or r.error or r.status != 200 or not r.body:
             continue
         ctype = (r.header("content-type") or "").lower()

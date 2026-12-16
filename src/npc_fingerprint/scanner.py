@@ -225,8 +225,12 @@ class Scanner:
                     npm_note = f"{len(recon['npm_confusion']['checked'])} npm package name(s) checked" if recon.get("npm_confusion") else "nothing to check"
                     pr.skip("verify", f"passive mode: endpoint/schema checks skipped ({npm_note})")
                 else:
-                    sd = self._safe("schema-discovery", lambda: verify_mod.schema_discovery(snap, fetcher), {"found": [], "checked": 0}, warns)
-                    rb = self._safe("reachability", lambda: verify_mod.reachability(snap, fetcher, recon.get("endpoints", {}), host, self.opts.scope),
+                    # Always the streaming static fetcher here: it stops reading at max_bytes and is safe to use from worker
+                    # threads (the browser's request API downloads whole bodies and must stay on its own thread). In browser
+                    # mode the browser re-checks only what the static client was refused (e.g. bot protection 403s).
+                    vf = self.static if fetcher is not None else None
+                    sd = self._safe("schema-discovery", lambda: verify_mod.schema_discovery(snap, vf, fallback=fetcher), {"found": [], "checked": 0}, warns)
+                    rb = self._safe("reachability", lambda: verify_mod.reachability(snap, vf, recon.get("endpoints", {}), host, self.opts.scope, fallback=fetcher),
                                     {"checked": 0, "requests": 0, "items": []}, warns)
                     recon["schema_discovery"], recon["reachability"] = sd, rb
                     confirmed = sum(1 for i in rb["items"] if i["state"] == "confirmed")
